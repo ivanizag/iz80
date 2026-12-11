@@ -98,13 +98,38 @@ impl Cpu {
             if int_enabled && !env.state.int_just_enabled {
                 env.state.halted = false;
                 env.state.reg.set_interrupts(false);
+
+                // Interrupt acknowledge cycle:
+                // The device supplies a byte and drops its INT request.
+                let vector = env.sys.interrupt_ack();
+
                 match int_mode {
-                    0 => panic!("Interrupt mode 0 not implemented"),
+                    0 => {
+                        // IM0: The supplied opcode from data bus is executed.
+                        // Use only the RST nn form (default RST 38h).
+                        env.state.cycle = env.state.cycle.wrapping_add(13);
+                        if vector & 0xC7 == 0xC7 {
+                            env.subroutine_call((vector & 0x38) as u16);
+                        } else {
+                            // Not a restart: execute it as RST 38h rather than
+                            // silently continuing with an unknown instruction.
+                            env.subroutine_call(IRQ_ADDRESS);
+                        }
+                    },
                     1 => {
+                        // IM1: Execute RST 38h, ignore data bus content.
                         env.state.cycle = env.state.cycle.wrapping_add(13);
                         env.subroutine_call(IRQ_ADDRESS);
                     },
-                    2 => panic!("Interrupt mode 2 not implemented"),
+                    2 => {
+                        // IM2: Addr = 256 * I + vector byte from data bus.
+                        // The interrupt service address is read from there.
+                        let addr = ((env.state.reg.get8(Reg8::I) as u16) << 8)
+                            | vector as u16;
+                        let target = env.sys.peek16(addr);
+                        env.state.cycle = env.state.cycle.wrapping_add(19);
+                        env.subroutine_call(target);
+                    },
                     _ => panic!("Invalid interrupt mode")
                 }
             }
