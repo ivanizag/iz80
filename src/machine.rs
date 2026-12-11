@@ -28,6 +28,21 @@ pub trait Machine {
     /// Port out, from the CPU to the device. Sets a port value on
     /// the hosting device.
     fn port_out(&mut self, address: u16, value: u8);
+
+    /// Interrupt acknowledge cycle.
+    ///
+    /// Called when the CPU accepts a maskable interrupt, before the
+    /// interrupt mode is dispatched. The device returns the byte placed
+    /// on the data bus (the `RST nn` opcode for mode 0, the vector low
+    /// byte for mode 2) and can drop its interrupt request at the same
+    /// moment, as the real Z80 interleaves the acknowledge with the
+    /// device.
+    ///
+    /// The default `0xFF` is `RST 38h`, the usual mode 0 response, so
+    /// devices that do not need to supply a vector work unchanged.
+    fn interrupt_ack(&mut self) -> u8 {
+        0xFF
+    }
 }
 
 /// A simple Machine implementation
